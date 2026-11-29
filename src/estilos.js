@@ -17,6 +17,11 @@ export const CORES = {
     certoFundo: "#e6f4ea",
     errado: "#b3261e",
     erradoFundo: "#fbe9e7",
+    // Barra superior e tela de login: padrão do listas e do fatura, nas cores do Questões.
+    superficie2: "#e9edf6",
+    barra: "#2f5bd3",
+    sobreBarra: "#ffffff",
+    botaoBarraAtivo: "rgba(255,255,255,0.26)",
   },
   escuro: {
     escuro: true,
@@ -31,6 +36,10 @@ export const CORES = {
     certoFundo: "#16301f",
     errado: "#ff8a80",
     erradoFundo: "#3a1a18",
+    superficie2: "#262a33",
+    barra: "#1d2129",
+    sobreBarra: "#d8e2ff",
+    botaoBarraAtivo: "rgba(255,255,255,0.16)",
   },
 };
 
@@ -272,22 +281,70 @@ function criarEstilos(c) {
     detalhe: { color: c.textoSuave, fontSize: 14, lineHeight: 21 },
     carregando: { flexDirection: "row", alignItems: "center", gap: 12 },
 
-    // ---------- Conta ----------
-    ladoDireito: { flexDirection: "row", alignItems: "center", gap: 14 },
-    botaoConta: { paddingVertical: 6, paddingHorizontal: 10 },
-    botaoContaTexto: { color: c.destaque, fontSize: 14, fontWeight: "600" },
-    rotuloCampo: { color: c.texto, fontSize: 14.5, marginBottom: 4 },
-    campo: {
+    // ---------- Barra superior (padrão do listas e do fatura) ----------
+    chipOffline: {
+      marginLeft: 4,
+      paddingVertical: 2,
+      paddingHorizontal: 10,
+      borderRadius: 999,
+      overflow: "hidden",
+      backgroundColor: c.botaoBarraAtivo,
+      color: c.sobreBarra,
+      fontSize: 12,
+      fontWeight: "600",
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+    },
+
+    // ---------- Tela de login (padrão do listas e do fatura) ----------
+    cartaoLogin: {
+      marginBottom: 16,
+      padding: 20,
       borderWidth: 1,
       borderColor: c.borda,
-      borderRadius: 8,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      fontSize: 16,
+      borderRadius: 16,
+      backgroundColor: c.superficie,
+    },
+    tituloCartao: { color: c.texto, fontSize: 20, fontWeight: "600", marginBottom: 16 },
+    formulario: { gap: 14 },
+    rotulo: { color: c.textoSuave, fontSize: 14, fontWeight: "600", marginBottom: 6 },
+    campo: {
+      height: 48,
+      paddingHorizontal: 16,
+      borderWidth: 2,
+      borderColor: c.borda,
+      borderRadius: 12,
+      backgroundColor: c.superficie2,
       color: c.texto,
-      backgroundColor: c.fundo,
+      fontSize: 17,
     },
     campoFocado: { borderColor: c.destaque },
-    textoErro: { color: c.errado, fontSize: 14.5 },
+    campoComBotao: { justifyContent: "center" },
+    campoSenha: { paddingRight: 52 },
+    botaoDentroDoCampo: { position: "absolute", right: 2 },
+    dica: { color: c.textoSuave, fontSize: 13, marginTop: -4 },
+    informativo: { flexDirection: "row", gap: 16, alignItems: "flex-start" },
+    textoSuave: { color: c.textoSuave, fontSize: 16, lineHeight: 22 },
+    botaoPilula: { height: 48, paddingHorizontal: 24, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+    botaoPilulaPrincipal: { backgroundColor: c.destaque },
+    botaoPilulaSecundario: { backgroundColor: c.superficie2 },
+    botaoPilulaTexto: { color: c.texto, fontSize: 16, fontWeight: "600" },
+    botaoPilulaTextoPrincipal: { color: c.sobreDestaque },
+    botaoPilulaTextoLink: { color: c.destaque },
+    desativado: { opacity: 0.38 },
+
+    // ---------- Aviso (rodapé, padrão do listas e do fatura) ----------
+    avisoRodape: { position: "absolute", left: 16, right: 16, alignItems: "center" },
+    avisoCaixa: {
+      maxWidth: 560,
+      paddingVertical: 14,
+      paddingHorizontal: 20,
+      borderRadius: 12,
+      backgroundColor: "#2b2f36",
+      elevation: 6,
+    },
+    avisoCaixaErro: { backgroundColor: "#93000a" },
+    avisoTexto: { color: "#eef0f4", fontSize: 15, lineHeight: 21 },
+    avisoTextoErro: { color: "#ffdad6" },
   });
 }

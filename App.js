@@ -2,7 +2,7 @@
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, AppState, BackHandler, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import AvisoAtualizacao from "./src/componentes/AvisoAtualizacao";
 import Botao from "./src/componentes/Botao";
@@ -12,7 +12,11 @@ import EscolhaConcurso from "./src/componentes/EscolhaConcurso";
 import EscolhaDisciplina from "./src/componentes/EscolhaDisciplina";
 import PlacarSessao from "./src/componentes/PlacarSessao";
 import QuestaoItem from "./src/componentes/QuestaoItem";
-import TelaConta from "./src/componentes/TelaConta";
+import Aviso from "./src/componentes/Aviso";
+import BarraSuperior from "./src/componentes/BarraSuperior";
+import TelaLogin from "./src/componentes/TelaLogin";
+import { avisar } from "./src/estado/aviso";
+import { encerrarSessao } from "./src/estado/sessao";
 import { limparDownloads, verificarAtualizacao } from "./src/servicos/atualizacao";
 import { MAXIMO_NO_CADERNO, useQuestionario } from "./src/estado/useQuestionario";
 import { useEstilos } from "./src/estilos";
@@ -28,8 +32,23 @@ export default function App() {
 function Questionario() {
   const q = useQuestionario();
   const { etapa, carregar, trocarDisciplina, sincronizarAgora } = q;
-  // Tela da conta, por cima de qualquer etapa (ao voltar, a etapa continua onde estava).
-  const [contaAberta, setContaAberta] = useState(false);
+  // Tela de login, por cima de qualquer etapa (ao fechar, a etapa continua onde estava).
+  // O login é opcional: sem conta, o histórico fica só neste aparelho.
+  const [pediuLogin, setPediuLogin] = useState(false);
+  const logado = !!q.usuario;
+  // Ao entrar, a tela de login some sozinha.
+  const contaAberta = pediuLogin && !logado;
+
+  function sair() {
+    setPediuLogin(false);
+    // As respostas ainda não enviadas ficam guardadas na conta e saem no próximo login.
+    encerrarSessao();
+  }
+
+  // Erro de sincronização (que não seja falta de internet): avisa no rodapé.
+  useEffect(() => {
+    if (q.sincronizacao.estado === "erro") avisar(`Não foi possível sincronizar: ${q.sincronizacao.mensagem}`, "erro");
+  }, [q.sincronizacao.estado, q.sincronizacao.mensagem]);
   const { cores, e } = useEstilos();
   const margens = useSafeAreaInsets();
   // Tela inicial do concurso: "responder" na tela ou "imprimir" um caderno.
@@ -66,7 +85,7 @@ function Questionario() {
   useEffect(() => {
     if (!contaAberta) return;
     const assinatura = BackHandler.addEventListener("hardwareBackPress", () => {
-      setContaAberta(false);
+      setPediuLogin(false);
       return true;
     });
     return () => assinatura.remove();
@@ -114,56 +133,38 @@ function Questionario() {
   // O placar só faz sentido durante uma sessão (e no resultado final).
   const emSessao = ["respondendo", "corrigida", "fim"].includes(etapa);
 
-  const alertaSincronizacao = ["pendente", "erro"].includes(q.sincronizacao.estado) ? " ⚠" : "";
-  const rotuloConta = q.usuario ? q.usuario.nome + alertaSincronizacao : "Entrar";
 
   return (
     <View style={e.app}>
-      <StatusBar style={cores.escuro ? "light" : "dark"} />
+      {/* A barra é colorida nos dois temas: ícones claros na barra de status. */}
+      <StatusBar style="light" />
+      <BarraSuperior
+        logado={logado}
+        sincronizacao={q.sincronizacao}
+        entrando={contaAberta}
+        aoEntrar={() => setPediuLogin(true)}
+        aoSair={sair}
+      />
 
       <ScrollView
         ref={rolagem}
-        contentContainerStyle={[e.pagina, { paddingTop: margens.top + 16, paddingBottom: margens.bottom + 48 }]}
+        contentContainerStyle={[e.pagina, { paddingTop: 16, paddingBottom: margens.bottom + 48 }]}
         onLayout={(ev) => (posicao.current.altura = ev.nativeEvent.layout.height)}
         onScroll={(ev) => (posicao.current.y = ev.nativeEvent.contentOffset.y)}
         scrollEventThrottle={100}
       >
-        <View style={e.cabecalho}>
-          <View style={{ flexShrink: 1 }}>
-            <Text style={e.titulo} accessibilityRole="header">
-              Questões
-            </Text>
-            {q.concurso && etapa !== "escolhendo-concurso" && <Text style={e.nomeConcurso}>{q.concurso.nome}</Text>}
+        {!contaAberta && ((q.concurso && etapa !== "escolhendo-concurso") || emSessao) && (
+          <View style={e.cabecalho}>
+            <Text style={[e.nomeConcurso, { flexShrink: 1 }]}>{q.concurso?.nome}</Text>
+            {emSessao && <PlacarSessao acertos={q.acertos} erros={q.erros} />}
           </View>
-          {!contaAberta && (
-            <View style={e.ladoDireito}>
-              {emSessao && <PlacarSessao acertos={q.acertos} erros={q.erros} />}
-              <Pressable
-                onPress={() => setContaAberta(true)}
-                accessibilityRole="button"
-                accessibilityLabel={q.usuario ? "Conta e sincronização" : "Entrar para sincronizar o progresso"}
-                hitSlop={8}
-                style={({ pressed }) => [e.botaoSecundario, e.botaoConta, pressed && e.pressionado]}
-              >
-                <Text style={e.botaoContaTexto} numberOfLines={1}>
-                  {rotuloConta}
-                </Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
+        )}
 
         {atualizacao && atualizacao.versao !== adiada && (
           <AvisoAtualizacao atualizacao={atualizacao} aoAdiar={() => setAdiada(atualizacao.versao)} />
         )}
 
-        {contaAberta && (
-          <TelaConta
-            sincronizacao={q.sincronizacao}
-            aoVoltar={() => setContaAberta(false)}
-            aoSincronizar={sincronizarAgora}
-          />
-        )}
+        {contaAberta && <TelaLogin aoVoltar={() => setPediuLogin(false)} />}
 
         {/* Cada bloco abaixo corresponde a uma etapa do questionário */}
         {!contaAberta && (
@@ -283,6 +284,7 @@ function Questionario() {
           </>
         )}
       </ScrollView>
+      <Aviso />
     </View>
   );
 }

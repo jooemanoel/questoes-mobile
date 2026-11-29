@@ -8,15 +8,19 @@ import { criarLoja, useLoja } from "./loja";
 
 const CHAVE = "sessao";
 
-/** Lê a validade gravada no próprio token (sem conferir a assinatura: isso é papel das APIs). */
-function expirado(token) {
+/** Lê a carga do token (sem conferir a assinatura: isso é papel das APIs). */
+function carga(token) {
   try {
     const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const carga = JSON.parse(atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4)));
-    return typeof carga.exp === "number" && carga.exp * 1000 <= Date.now();
+    return JSON.parse(atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4)));
   } catch {
-    return true;
+    return null;
   }
+}
+
+function expirado(token) {
+  const exp = carga(token)?.exp;
+  return typeof exp !== "number" || exp * 1000 <= Date.now();
 }
 
 function lerSessao() {
@@ -38,6 +42,18 @@ export function iniciarSessao({ token, usuario }) {
   const sessao = { token, usuario };
   loja.definir({ sessao });
   gravarLocal(CHAVE, sessao);
+}
+
+/** A contas-api mandou um token novo (o atual estava perto de vencer): troca sem sair. */
+export function renovarToken(novo) {
+  const atual = loja.obter().sessao;
+  if (atual) iniciarSessao({ ...atual, token: novo });
+}
+
+/** Faltando menos de 15 dias para vencer, o token é trocado por um novo (ver servicos/api.js). */
+export function precisaRenovar() {
+  const exp = carga(obterToken() ?? "")?.exp;
+  return typeof exp === "number" && exp * 1000 - Date.now() < 15 * 24 * 60 * 60_000;
 }
 
 export function encerrarSessao() {

@@ -162,3 +162,44 @@ export async function carregarQuestoes(concurso) {
 export async function buscarConteudo(idConcurso) {
   return buscarComCopia(`/concursos/${idConcurso}/conteudo`, `conteudo:${idConcurso}`);
 }
+
+// ---------- Conta única e histórico sincronizado ----------
+
+// Login na contas-api; o histórico vai para a questoes-api com o token dela.
+// Defina EXPO_PUBLIC_CONTAS_URL (ver .env.example) para usar outra.
+const CONTAS_URL = process.env.EXPO_PUBLIC_CONTAS_URL || "https://contas-api-jooemanoel.vercel.app";
+
+export class ErroApi extends Error {
+  constructor(status, mensagem) {
+    super(mensagem);
+    this.status = status; // 0 = sem conexão
+  }
+}
+
+async function enviarJson(url, corpo, token) {
+  const controle = new AbortController();
+  const temporizador = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+  let resposta;
+  try {
+    resposta = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(corpo),
+      signal: controle.signal,
+    });
+  } catch {
+    throw new ErroApi(0, "Sem conexão com o servidor. Verifique a internet.");
+  } finally {
+    clearTimeout(temporizador);
+  }
+  const dados = await resposta.json().catch(() => null);
+  if (!resposta.ok) throw new ErroApi(resposta.status, dados?.erro || `Erro inesperado (HTTP ${resposta.status})`);
+  return dados;
+}
+
+export const entrar = (nome, senha) => enviarJson(`${CONTAS_URL}/auth/login`, { nome, senha });
+export const cadastrar = (nome, senha) => enviarJson(`${CONTAS_URL}/auth/cadastro`, { nome, senha });
+
+/** POST /historico/:concurso { lote } -> { questoes, zeradoEm } */
+export const enviarHistorico = (idConcurso, corpo, token) =>
+  enviarJson(`${API_URL}/historico/${encodeURIComponent(idConcurso)}`, corpo, token);

@@ -271,5 +271,23 @@ function criarEstilos(c) {
     avisoAtualizacao: { borderColor: c.destaque, marginBottom: 16 },
     detalhe: { color: c.textoSuave, fontSize: 14, lineHeight: 21 },
     carregando: { flexDirection: "row", alignItems: "center", gap: 12 },
+
+    // ---------- Conta ----------
+    ladoDireito: { flexDirection: "row", alignItems: "center", gap: 14 },
+    botaoConta: { paddingVertical: 6, paddingHorizontal: 10 },
+    botaoContaTexto: { color: c.destaque, fontSize: 14, fontWeight: "600" },
+    rotuloCampo: { color: c.texto, fontSize: 14.5, marginBottom: 4 },
+    campo: {
+      borderWidth: 1,
+      borderColor: c.borda,
+      borderRadius: 8,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      fontSize: 16,
+      color: c.texto,
+      backgroundColor: c.fundo,
+    },
+    campoFocado: { borderColor: c.destaque },
+    textoErro: { color: c.errado, fontSize: 14.5 },
   });
 }

@@ -60,8 +60,8 @@ export default function QuestaoItem({ questao, topico, historico, respostaDada, 
         </View>
       ) : (
         <View style={e.opcoes}>
-          <Opcao rotulo="Certo" valor="C" {...{ respostaDada, bloqueada, aoResponder, e }} />
-          <Opcao rotulo="Errado" valor="E" {...{ respostaDada, bloqueada, aoResponder, e }} />
+          <Opcao rotulo="Certo" valor="C" gabarito={questao.gabarito} {...{ respostaDada, bloqueada, aoResponder, e }} />
+          <Opcao rotulo="Errado" valor="E" gabarito={questao.gabarito} {...{ respostaDada, bloqueada, aoResponder, e }} />
         </View>
       )}
     </View>
@@ -104,9 +104,11 @@ function textoJaRespondida(h) {
   return `Você já respondeu esta questão ${vezes} (${acertos})${data}.`;
 }
 
-function Opcao({ rotulo, valor, respostaDada, bloqueada, aoResponder, e }) {
+/** Depois de responder, as cores dizem se acertou, e não qual é o botão (como nas alternativas). */
+function Opcao({ rotulo, valor, gabarito, respostaDada, bloqueada, aoResponder, e }) {
   const escolhida = respostaDada === valor;
-  const estiloEscolhida = valor === "C" ? e.opcaoCertoEscolhida : e.opcaoErradoEscolhida;
+  const correta = bloqueada && valor === gabarito;
+  const incorreta = bloqueada && escolhida && valor !== gabarito;
 
   return (
     <Pressable
@@ -116,8 +118,10 @@ function Opcao({ rotulo, valor, respostaDada, bloqueada, aoResponder, e }) {
       accessibilityState={{ disabled: bloqueada, selected: escolhida }}
       style={({ pressed }) => [
         e.opcao,
-        (escolhida || pressed) && estiloEscolhida,
-        bloqueada && !escolhida && e.opcaoApagada,
+        pressed && e.alternativaPressionada,
+        correta && e.opcaoCertoEscolhida,
+        incorreta && e.opcaoErradoEscolhida,
+        bloqueada && !correta && !incorreta && e.opcaoApagada,
       ]}
     >
       <Text style={e.opcaoTexto}>{rotulo}</Text>

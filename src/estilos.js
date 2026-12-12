@@ -1,7 +1,7 @@
 // Cores e estilos do app: equivalem ao estilo.css da versão web.
-// O tema (claro/escuro) segue o do sistema, como o prefers-color-scheme.
-import { useMemo } from "react";
-import { Platform, StyleSheet, useColorScheme } from "react-native";
+// O tema e o tamanho do texto são escolhidos na barra de baixo (ver estado/preferencias.js).
+import { Platform, StyleSheet } from "react-native";
+import { usePreferencias } from "./estado/preferencias";
 
 export const CORES = {
   claro: {
@@ -17,11 +17,16 @@ export const CORES = {
     certoFundo: "#e6f4ea",
     errado: "#b3261e",
     erradoFundo: "#fbe9e7",
-    // Barra superior e tela de login: padrão do listas e do fatura, nas cores do Questões.
+    // Barras, janelas e login: padrão dos apps Bíblia e Aulas.
     superficie2: "#e9edf6",
     barra: "#2f5bd3",
     sobreBarra: "#ffffff",
+    botaoBarra: "rgba(255,255,255,0.14)",
     botaoBarraAtivo: "rgba(255,255,255,0.26)",
+    realce: "#dbe4ff", // item atual das janelas
+    sobreRealce: "#0b1a45",
+    marca: "#ffe27a", // termo encontrado na busca
+    sobreMarca: "#1d1b00",
   },
   escuro: {
     escuro: true,
@@ -39,22 +44,34 @@ export const CORES = {
     superficie2: "#262a33",
     barra: "#1d2129",
     sobreBarra: "#d8e2ff",
+    botaoBarra: "rgba(255,255,255,0.07)",
     botaoBarraAtivo: "rgba(255,255,255,0.16)",
+    realce: "#2b3c78",
+    sobreRealce: "#dfe6ff",
+    marca: "#8a6d00",
+    sobreMarca: "#fff8de",
   },
 };
 
+export const ALTURA_BARRA = 56;
+export const ALTURA_RODAPE = 64;
+
 const FONTE_CODIGO = Platform.select({ ios: "Menlo", default: "monospace" });
 
-/** Devolve { cores, e } com os estilos do tema atual. */
+// Estilos já criados, por tema e tamanho do texto.
+const criados = new Map();
+
+/** Devolve { cores, e } com os estilos do tema e do tamanho de texto atuais. */
 export function useEstilos() {
-  const tema = useColorScheme() === "dark" ? "escuro" : "claro";
-  return useMemo(() => {
-    const cores = CORES[tema];
-    return { cores, e: criarEstilos(cores) };
-  }, [tema]);
+  const { tema, tamanhoFonte } = usePreferencias();
+  const chave = `${tema}-${tamanhoFonte}`;
+  if (!criados.has(chave)) criados.set(chave, { cores: CORES[tema], e: criarEstilos(CORES[tema], tamanhoFonte) });
+  return criados.get(chave);
 }
 
-function criarEstilos(c) {
+/** tam: tamanho do texto da questão, das alternativas e do comentário; o resto da tela não muda. */
+function criarEstilos(c, tam) {
+  const linha = Math.round(tam * 1.55);
   const cartao = {
     backgroundColor: c.superficie,
     borderWidth: 1,
@@ -76,26 +93,8 @@ function criarEstilos(c) {
     pagina: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 48, width: "100%", maxWidth: 760, alignSelf: "center" },
     texto: { color: c.texto, fontSize: 16, lineHeight: 25 },
 
-    cabecalho: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 12,
-      marginBottom: 20,
-    },
-    titulo: { color: c.texto, fontSize: 22, fontWeight: "700" },
-    nomeConcurso: { color: c.textoSuave, fontSize: 14, marginTop: 2 },
-
-    // ---------- Placar ----------
-    placar: { flexDirection: "row", gap: 20 },
-    placarItem: { alignItems: "center" },
-    placarRotulo: { color: c.textoSuave, fontSize: 12 },
-    placarValor: { color: c.texto, fontSize: 19, fontWeight: "700" },
-
     // ---------- Questão ----------
     cartao,
-    progresso: { color: c.textoSuave, fontSize: 14, flexShrink: 1 },
     topico: { color: c.textoSuave, fontSize: 13.5, lineHeight: 20, marginBottom: 12 },
     jaRespondida: {
       color: c.textoSuave,
@@ -117,8 +116,8 @@ function criarEstilos(c) {
     },
     textoBase: {
       color: c.textoSuave,
-      fontSize: 16,
-      lineHeight: 25,
+      fontSize: tam,
+      lineHeight: linha,
       borderLeftWidth: 3,
       borderLeftColor: c.borda,
       paddingVertical: 4,
@@ -132,8 +131,8 @@ function criarEstilos(c) {
       borderRadius: 8,
       marginBottom: 16,
     },
-    codigo: { color: c.texto, fontFamily: FONTE_CODIGO, fontSize: 13.5, lineHeight: 20, padding: 12 },
-    enunciado: { color: c.texto, fontSize: 17.5, lineHeight: 27, marginBottom: 20 },
+    codigo: { color: c.texto, fontFamily: FONTE_CODIGO, fontSize: tam * 0.82, lineHeight: Math.round(tam * 1.2), padding: 12 },
+    enunciado: { color: c.texto, fontSize: tam, lineHeight: linha, marginBottom: 20 },
     opcoes: { flexDirection: "row", gap: 12 },
 
     // Múltipla escolha: uma alternativa por linha, com a letra numa bolinha
@@ -151,28 +150,28 @@ function criarEstilos(c) {
     },
     alternativaPressionada: { borderColor: c.destaque },
     alternativaLetra: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
+      minWidth: Math.round(tam * 1.65),
+      height: Math.round(tam * 1.65),
+      borderRadius: tam,
       borderWidth: 1,
       borderColor: c.borda,
       color: c.texto,
-      fontSize: 14,
+      fontSize: tam * 0.85,
       fontWeight: "700",
       textAlign: "center",
-      lineHeight: 26,
+      lineHeight: Math.round(tam * 1.65) - 2,
       overflow: "hidden",
     },
     letraCerta: { borderColor: c.certo, color: c.certo },
     letraErrada: { borderColor: c.errado, color: c.errado },
-    alternativaTexto: { color: c.texto, fontSize: 16, lineHeight: 24, flex: 1, paddingTop: 1 },
+    alternativaTexto: { color: c.texto, fontSize: tam, lineHeight: linha, flex: 1, paddingTop: 1 },
 
     // ---------- Botões ----------
     opcao: { ...botao, flex: 1, borderWidth: 2, borderColor: c.borda, backgroundColor: c.superficie, minHeight: 52 },
     opcaoCertoEscolhida: { borderColor: c.certo, backgroundColor: c.certoFundo },
     opcaoErradoEscolhida: { borderColor: c.errado, backgroundColor: c.erradoFundo },
     opcaoApagada: { opacity: 0.5 },
-    opcaoTexto: { color: c.texto, fontSize: 16, fontWeight: "600" },
+    opcaoTexto: { color: c.texto, fontSize: tam, fontWeight: "600" },
 
     botaoPrincipal: { ...botao, backgroundColor: c.destaque },
     botaoPrincipalTexto: { color: c.sobreDestaque, fontSize: 16, fontWeight: "600" },
@@ -186,7 +185,7 @@ function criarEstilos(c) {
     criticaCerto: { borderColor: c.certo, backgroundColor: c.certoFundo },
     criticaErrado: { borderColor: c.errado, backgroundColor: c.erradoFundo },
     criticaTitulo: { fontSize: 18.5, fontWeight: "700", marginBottom: 4 },
-    comentario: { color: c.texto, fontSize: 16, lineHeight: 25, marginVertical: 14 },
+    comentario: { color: c.texto, fontSize: tam, lineHeight: linha, marginVertical: 14 },
     semComentario: { color: c.textoSuave, fontStyle: "italic" },
 
     // ---------- Escolha da disciplina ----------
@@ -200,7 +199,6 @@ function criarEstilos(c) {
       rowGap: 4,
       marginBottom: 12,
     },
-    naProva: { color: c.textoSuave, fontSize: 13, marginTop: 2 },
 
     // Chave "Responder na tela | Imprimir caderno"
     modo: {
@@ -232,45 +230,44 @@ function criarEstilos(c) {
     quantidadeTexto: { color: c.texto, fontSize: 14 },
     quantidadeTextoAtivo: { color: c.sobreDestaque, fontWeight: "600" },
     resumoLinha: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 4 },
-    historico: { marginBottom: 6 },
-    grupo: { marginTop: 16 },
-    disciplinas: { paddingLeft: 12 },
+    negrito: { fontWeight: "700" },
+    nota: { marginHorizontal: 8, marginBottom: 8 },
+    tituloGrupo: {
+      color: c.destaque,
+      fontSize: 13,
+      fontWeight: "600",
+      letterSpacing: 0.8,
+      textTransform: "uppercase",
+      marginTop: 18,
+      marginBottom: 8,
+      marginHorizontal: 8,
+    },
     opcaoEstudo: {
       flexDirection: "row",
-      justifyContent: "space-between",
       alignItems: "center",
       gap: 12,
-      marginTop: 6,
-      borderWidth: 1,
-      borderColor: c.borda,
-      borderRadius: 8,
-      backgroundColor: c.superficie,
-      paddingVertical: 12,
-      paddingHorizontal: 16,
+      minHeight: 48,
+      borderRadius: 12,
+      backgroundColor: c.superficie2,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
     },
-    opcaoEstudoTodas: { borderColor: c.destaque },
-    opcaoEstudoPressionada: { borderColor: c.destaque },
-    opcaoEstudoTexto: { color: c.texto, fontSize: 14.5, lineHeight: 21, flex: 1 },
-    negrito: { fontWeight: "700" },
-    contagem: {
-      color: c.textoSuave,
-      fontSize: 13,
-      backgroundColor: c.fundo,
-      borderRadius: 999,
-      paddingVertical: 2,
-      paddingHorizontal: 8,
-      overflow: "hidden",
-    },
+    opcaoEstudoPressionada: { backgroundColor: c.borda },
+    opcaoEstudoAtual: { backgroundColor: c.realce },
+    opcaoEstudoTexto: { color: c.texto, fontSize: 16, lineHeight: 22 },
+    opcaoDetalhe: { color: c.textoSuave, fontSize: 13.5, lineHeight: 19, marginTop: 2 },
+    opcaoTextoAtual: { color: c.sobreRealce, fontWeight: "600" },
+    contagem: { marginTop: 0, fontVariant: ["tabular-nums"] },
 
-    // ---------- Barra da sessão e ações ----------
-    barraSessao: {
+    // ---------- Sessão e ações ----------
+    linhaSessao: {
       flexDirection: "row",
       flexWrap: "wrap",
       justifyContent: "space-between",
-      alignItems: "baseline",
-      columnGap: 12,
+      alignItems: "center",
+      columnGap: 16,
       rowGap: 4,
-      marginBottom: 8,
+      marginBottom: 12,
     },
     acoes: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 16 },
 
@@ -280,21 +277,6 @@ function criarEstilos(c) {
     avisoAtualizacao: { borderColor: c.destaque, marginBottom: 16 },
     detalhe: { color: c.textoSuave, fontSize: 14, lineHeight: 21 },
     carregando: { flexDirection: "row", alignItems: "center", gap: 12 },
-
-    // ---------- Barra superior (padrão do listas e do fatura) ----------
-    chipOffline: {
-      marginLeft: 4,
-      paddingVertical: 2,
-      paddingHorizontal: 10,
-      borderRadius: 999,
-      overflow: "hidden",
-      backgroundColor: c.botaoBarraAtivo,
-      color: c.sobreBarra,
-      fontSize: 12,
-      fontWeight: "600",
-      letterSpacing: 0.5,
-      textTransform: "uppercase",
-    },
 
     // ---------- Tela de login (padrão do listas e do fatura) ----------
     cartaoLogin: {

@@ -1,25 +1,39 @@
-// Componente raiz: liga o estado (hook useQuestionario) aos componentes de tela.
+// Componente raiz: liga o estado (hook useQuestionario) aos componentes de tela, no modelo dos
+// apps Bíblia e Aulas: barra de cima (concurso, disciplina, questão e conta), a questão no meio
+// e a barra de baixo (texto, tema, busca, anterior e próxima). As escolhas abrem janelas.
+import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, BackHandler, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import Aviso from "./src/componentes/Aviso";
 import AvisoAtualizacao from "./src/componentes/AvisoAtualizacao";
-import Botao from "./src/componentes/Botao";
+import BarraInferior from "./src/componentes/BarraInferior";
+import BarraSuperior from "./src/componentes/BarraSuperior";
+import BotaoPilula from "./src/componentes/BotaoPilula";
+import BuscaQuestoes from "./src/componentes/BuscaQuestoes";
 import CadernoImpressao from "./src/componentes/CadernoImpressao";
 import CriticaQuestao from "./src/componentes/CriticaQuestao";
 import EscolhaConcurso from "./src/componentes/EscolhaConcurso";
 import EscolhaDisciplina from "./src/componentes/EscolhaDisciplina";
+import Janela from "./src/componentes/Janela";
+import ListaQuestoes from "./src/componentes/ListaQuestoes";
+import ListaRolavel from "./src/componentes/ListaRolavel";
+import PainelConta from "./src/componentes/PainelConta";
 import PlacarSessao from "./src/componentes/PlacarSessao";
 import QuestaoItem from "./src/componentes/QuestaoItem";
-import Aviso from "./src/componentes/Aviso";
-import BarraSuperior from "./src/componentes/BarraSuperior";
 import TelaLogin from "./src/componentes/TelaLogin";
 import { avisar } from "./src/estado/aviso";
 import { encerrarSessao } from "./src/estado/sessao";
-import { limparDownloads, verificarAtualizacao } from "./src/servicos/atualizacao";
 import { MAXIMO_NO_CADERNO, useQuestionario } from "./src/estado/useQuestionario";
 import { useEstilos } from "./src/estilos";
+import { limparDownloads, verificarAtualizacao } from "./src/servicos/atualizacao";
+import { siglaConcurso } from "./src/servicos/titulos";
+
+const TITULOS = { concurso: "Concurso", disciplina: "Disciplina", questao: "Questões da sessão", busca: "Buscar", conta: "Conta" };
+// A partir daqui a grade de questões usa a janela na altura máxima.
+const MUITAS_QUESTOES = 40;
 
 export default function App() {
   return (
@@ -31,33 +45,28 @@ export default function App() {
 
 function Questionario() {
   const q = useQuestionario();
-  const { etapa, carregar, trocarDisciplina, sincronizarAgora } = q;
+  const { etapa, sessao, carregar, sincronizarAgora, voltarParaEscolha, fecharImpressao } = q;
+  const { cores, e } = useEstilos();
+  const margens = useSafeAreaInsets();
+
   // Tela de login, por cima de qualquer etapa (ao fechar, a etapa continua onde estava).
   // O login é opcional: sem conta, o histórico fica só neste aparelho.
   const [pediuLogin, setPediuLogin] = useState(false);
-  const logado = !!q.usuario;
-  // Ao entrar, a tela de login some sozinha.
-  const contaAberta = pediuLogin && !logado;
+  const telaLogin = pediuLogin && !q.usuario; // ao entrar, a tela some sozinha
 
-  function sair() {
-    setPediuLogin(false);
-    // As respostas ainda não enviadas ficam guardadas na conta e saem no próximo login.
-    encerrarSessao();
-  }
-
-  // Erro de sincronização (que não seja falta de internet): avisa no rodapé.
-  useEffect(() => {
-    if (q.sincronizacao.estado === "erro") avisar(`Não foi possível sincronizar: ${q.sincronizacao.mensagem}`, "erro");
-  }, [q.sincronizacao.estado, q.sincronizacao.mensagem]);
-  const { cores, e } = useEstilos();
-  const margens = useSafeAreaInsets();
-  // Tela inicial do concurso: "responder" na tela ou "imprimir" um caderno.
-  // Fica aqui para não voltar a "responder" a cada caderno impresso.
+  // Janela aberta: "concurso", "disciplina", "questao", "busca", "conta" ou null.
+  const [janela, setJanela] = useState(null);
+  // "responder" na tela ou "imprimir" um caderno: vale na tela inicial e na janela.
   const [modoEscolha, setModoEscolha] = useState("responder");
+
   // Versão nova publicada no GitHub ({ versao, url }) ou null. Consulta ao abrir e ao voltar
   // para o app; "Depois" esconde o aviso daquela versão até reabrir o app.
   const [atualizacao, setAtualizacao] = useState(null);
   const [adiada, setAdiada] = useState(null);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
 
   useEffect(() => {
     const verificar = () =>
@@ -81,210 +90,321 @@ function Questionario() {
     return () => assinatura.remove();
   }, [sincronizarAgora]);
 
-  // Botão "voltar" do Android fecha a tela da conta.
+  // Erro de sincronização (que não seja falta de internet): avisa no rodapé.
   useEffect(() => {
-    if (!contaAberta) return;
-    const assinatura = BackHandler.addEventListener("hardwareBackPress", () => {
-      setPediuLogin(false);
-      return true;
-    });
-    return () => assinatura.remove();
-  }, [contaAberta]);
-
-  // Rolagem: volta ao topo a cada nova tela/questão e desce até a crítica ao responder.
-  const rolagem = useRef(null);
-  const posicao = useRef({ y: 0, altura: 0 });
-
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
+    if (q.sincronizacao.estado === "erro") avisar(`Não foi possível sincronizar: ${q.sincronizacao.mensagem}`, "erro");
+  }, [q.sincronizacao.estado, q.sincronizacao.mensagem]);
 
   // Cor da janela nativa (aparece atrás do app em transições).
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(cores.fundo).catch(() => {});
   }, [cores.fundo]);
 
+  // Botão "voltar" do Android: fecha o login, depois o caderno, depois a sessão (que fica guardada,
+  // "em andamento"). Na tela inicial, fecha o app. As janelas se fecham sozinhas (Modal).
   useEffect(() => {
-    if (etapa !== "corrigida") rolagem.current?.scrollTo({ y: 0, animated: false });
-  }, [etapa, q.indiceAtual, contaAberta]);
-
-  // Botão "voltar" do Android: durante a sessão, volta à escolha da disciplina
-  // (como "Trocar disciplina"). Na lista de concursos aberta por "Trocar concurso",
-  // volta ao concurso que já estava carregado. Na tela inicial, fecha o app normalmente.
-  useEffect(() => {
-    const emTelaInterna =
-      ["respondendo", "corrigida", "fim", "vazio", "imprimindo"].includes(etapa) ||
-      (etapa === "escolhendo-concurso" && q.concursoCarregado);
-    if (!emTelaInterna || contaAberta) return;
+    let voltar = null;
+    if (telaLogin) voltar = () => setPediuLogin(false);
+    else if (etapa === "imprimindo") voltar = fecharImpressao;
+    else if (etapa === "sessao" || etapa === "vazio") voltar = voltarParaEscolha;
+    if (!voltar) return;
     const assinatura = BackHandler.addEventListener("hardwareBackPress", () => {
-      trocarDisciplina();
+      voltar();
       return true;
     });
     return () => assinatura.remove();
-  }, [etapa, trocarDisciplina, q.concursoCarregado, contaAberta]);
+  }, [etapa, telaLogin, fecharImpressao, voltarParaEscolha]);
 
-  /** Se a crítica ficou abaixo da parte visível, rola até ela. */
+  // Rolagem: volta ao topo a cada nova tela/questão e desce até a crítica ao responder.
+  const rolagem = useRef(null);
+  const posicao = useRef({ y: 0, altura: 0 });
+  const recemRespondida = useRef(false);
+
+  useEffect(() => {
+    rolagem.current?.scrollTo({ y: 0, animated: false });
+  }, [etapa, telaLogin, sessao?.idTopico, q.questaoAtual?.id, sessao?.encerrada]);
+
+  function responder(opcao) {
+    recemRespondida.current = true;
+    q.responder(opcao);
+  }
+
+  /** Se a crítica da resposta recém-dada ficou abaixo da parte visível, rola até ela. */
   function mostrarCritica(evento) {
+    if (!recemRespondida.current) return; // voltou a uma questão já respondida: fica no topo
+    recemRespondida.current = false;
     const { y } = evento.nativeEvent.layout;
     const { y: rolado, altura } = posicao.current;
     if (y + 120 > rolado + altura) rolagem.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
   }
 
-  // O placar só faz sentido durante uma sessão (e no resultado final).
-  const emSessao = ["respondendo", "corrigida", "fim"].includes(etapa);
+  // ---------- Janelas ----------
 
+  const fecharJanela = () => setJanela(null);
+
+  function abrirJanela(qual) {
+    // Fora do caderno, a janela abre sempre em "responder": senão, quem imprimiu uma vez abriria
+    // outro caderno ao trocar de disciplina.
+    if (qual === "disciplina") setModoEscolha(etapa === "imprimindo" ? "imprimir" : "responder");
+    setJanela(qual);
+  }
+
+  /** Fecha a janela e faz o que foi escolhido nela. */
+  const aoEscolher = (acao) => (valor) => {
+    fecharJanela();
+    acao(valor);
+  };
+
+  function escolherConcurso(id) {
+    // Escolher o que já está aberto não recarrega nada (a não ser que a carga tenha falhado).
+    if (id !== q.concurso?.id || etapa === "erro") q.abrirConcurso(id);
+  }
+
+  function sair() {
+    setPediuLogin(false); // senão, quem entrou por essa tela voltaria para ela
+    // As respostas ainda não enviadas ficam guardadas na conta e saem no próximo login.
+    encerrarSessao();
+    avisar("Você saiu da conta.");
+  }
+
+  // ---------- Textos das barras ----------
+
+  const temQuestoes = q.todasQuestoes.length > 0;
+  let disciplinaBarra = "";
+  if (etapa === "imprimindo") disciplinaBarra = "Imprimir caderno";
+  else if (temQuestoes) disciplinaBarra = sessao ? q.rotuloBarra : "Escolher disciplina";
+  let questaoBarra = "";
+  if (etapa === "sessao") questaoBarra = sessao.encerrada ? "Fim" : `${q.indiceAtual + 1}/${q.questoes.length}`;
+  let rotuloProxima = "Próxima questão";
+  if (q.temProxima && q.ehUltimaQuestao) rotuloProxima = "Ver resultado";
+  else if (q.temProxima && !q.respostaAtual) rotuloProxima = "Pular esta questão";
+
+  const escolhaDisciplina = {
+    grupos: q.opcoesDeEstudo,
+    totalGeral: q.todasQuestoes.length,
+    totalRespondidas: q.totalRespondidas,
+    totalSimulado: q.totalSimulado,
+    emAndamento: q.emAndamento,
+    modo: modoEscolha,
+    aoMudarModo: setModoEscolha,
+  };
 
   return (
     <View style={e.app}>
-      {/* A barra é colorida nos dois temas: ícones claros na barra de status. */}
+      {/* As barras são coloridas nos dois temas: ícones do sistema claros. No login não há barra de baixo. */}
       <StatusBar style="light" />
+      <NavigationBar style={telaLogin && !cores.escuro ? "dark" : "light"} />
+
       <BarraSuperior
-        logado={logado}
+        titulo={telaLogin ? "Entrar" : q.concurso ? null : "Questões"}
+        concurso={siglaConcurso(q.concurso)}
+        disciplina={disciplinaBarra}
+        questao={questaoBarra}
+        usuario={q.usuario}
         sincronizacao={q.sincronizacao}
-        entrando={contaAberta}
-        aoEntrar={() => setPediuLogin(true)}
-        aoSair={sair}
+        mostrarConta={!telaLogin}
+        aoAbrir={abrirJanela}
       />
 
       <ScrollView
         ref={rolagem}
-        contentContainerStyle={[e.pagina, { paddingTop: 16, paddingBottom: margens.bottom + 48 }]}
+        style={{ flex: 1 }}
+        contentContainerStyle={[e.pagina, { paddingBottom: telaLogin ? margens.bottom + 48 : 28 }]}
+        keyboardShouldPersistTaps="handled"
         onLayout={(ev) => (posicao.current.altura = ev.nativeEvent.layout.height)}
         onScroll={(ev) => (posicao.current.y = ev.nativeEvent.contentOffset.y)}
         scrollEventThrottle={100}
       >
-        {!contaAberta && ((q.concurso && etapa !== "escolhendo-concurso") || emSessao) && (
-          <View style={e.cabecalho}>
-            <Text style={[e.nomeConcurso, { flexShrink: 1 }]}>{q.concurso?.nome}</Text>
-            {emSessao && <PlacarSessao acertos={q.acertos} erros={q.erros} />}
-          </View>
-        )}
-
         {atualizacao && atualizacao.versao !== adiada && (
           <AvisoAtualizacao atualizacao={atualizacao} aoAdiar={() => setAdiada(atualizacao.versao)} />
         )}
 
-        {contaAberta && <TelaLogin aoVoltar={() => setPediuLogin(false)} />}
-
-        {/* Cada bloco abaixo corresponde a uma etapa do questionário */}
-        {!contaAberta && (
-          <>
-
-            {etapa === "carregando" && (
-              <View style={[e.aviso, e.carregando]}>
-                <ActivityIndicator color={cores.destaque} />
-                <Text style={e.texto}>Carregando questões…</Text>
-              </View>
-            )}
-
-            {etapa === "erro" && (
-              <View style={[e.aviso, e.avisoErro]}>
-                <Text style={e.texto}>Não foi possível carregar as questões.</Text>
-                <Text style={e.detalhe}>{q.mensagemErro}</Text>
-                <View style={e.acoes}>
-                  <Botao titulo="Tentar de novo" aoTocar={carregar} />
-                  {q.podeTrocarConcurso && <Botao tipo="secundario" titulo="Trocar concurso" aoTocar={q.trocarConcurso} />}
-                </View>
-              </View>
-            )}
-
-            {etapa === "escolhendo-concurso" && (
-              <EscolhaConcurso concursos={q.concursos} idAtual={q.concurso?.id ?? null} aoEscolher={q.abrirConcurso} />
-            )}
-
-            {etapa === "escolhendo" && (
-              <EscolhaDisciplina
-                podeTrocarConcurso={q.podeTrocarConcurso}
-                grupos={q.opcoesDeEstudo}
-                totalGeral={q.todasQuestoes.length}
-                totalRespondidas={q.totalRespondidas}
-                totalSimulado={q.totalSimulado}
-                modo={modoEscolha}
-                aoMudarModo={setModoEscolha}
-                aoEscolher={q.iniciar}
-                aoImprimir={q.abrirImpressao}
-                aoApagarHistorico={q.apagarHistorico}
-                aoTrocarConcurso={q.trocarConcurso}
-              />
-            )}
-
-            {etapa === "imprimindo" && q.caderno && (
-              <CadernoImpressao
-                concurso={q.concurso}
-                caderno={q.caderno}
-                topicos={q.topicos}
-                rotulo={q.rotuloDe(q.caderno.idTopico)}
-                maximo={MAXIMO_NO_CADERNO}
-                aoSortear={q.sortearCaderno}
-                aoVoltar={trocarDisciplina}
-              />
-            )}
-
-            {etapa === "vazio" && (
-              <View style={e.aviso}>
-                <Text style={e.texto}>Nenhuma questão cadastrada para {q.rotuloFiltro}.</Text>
-                <Botao titulo="Escolher outra disciplina" aoTocar={trocarDisciplina} />
-              </View>
-            )}
-
-            {(etapa === "respondendo" || etapa === "corrigida") && (
-              <>
-                <View style={e.barraSessao}>
-                  <Text style={e.progresso}>
-                    Questão {q.indiceAtual + 1} de {q.questoes.length} · {q.rotuloFiltro}
-                  </Text>
-                  <Botao tipo="link" titulo="Trocar disciplina" aoTocar={trocarDisciplina} />
-                </View>
-
-                {q.respondidasNaSessao > 0 && (
-                  <Text style={[e.detalhe, e.historico]}>
-                    Você já respondeu {q.respondidasNaSessao} de {q.questoes.length} questões.{" "}
-                    {q.respondidasNaSessao < q.questoes.length
-                      ? "As ainda não respondidas aparecem primeiro."
-                      : "As respondidas menos vezes aparecem primeiro."}
-                  </Text>
-                )}
-
-                <QuestaoItem
-                  questao={q.questaoAtual}
-                  topico={q.topicoAtual}
-                  historico={q.historicoQuestaoAtual}
-                  respostaDada={q.respostaDada}
-                  bloqueada={etapa === "corrigida"}
-                  aoResponder={q.responder}
-                />
-
-                {etapa === "corrigida" && (
-                  <CriticaQuestao
-                    acertou={q.acertou}
-                    gabarito={q.questaoAtual.gabarito}
-                    multiplaEscolha={(q.questaoAtual.alternativas?.length ?? 0) > 0}
-                    comentario={q.questaoAtual.comentario}
-                    ehUltimaQuestao={q.ehUltimaQuestao}
-                    aoAvancar={q.proxima}
-                    onLayout={mostrarCritica}
-                  />
-                )}
-          </>
-        )}
-
-        {etapa === "fim" && (
-          <View style={e.aviso}>
-            <Text style={e.subtitulo}>Sessão concluída</Text>
-            <Text style={e.detalhe}>{q.rotuloFiltro}</Text>
-            <Text style={e.texto}>
-              Você respondeu {q.questoes.length} questões: {q.acertos} acertos e {q.erros} erros.
-            </Text>
-            <View style={[e.acoes, { marginTop: 4 }]}>
-              <Botao titulo="Recomeçar" aoTocar={q.recomecar} />
-              <Botao tipo="secundario" titulo="Trocar disciplina" aoTocar={trocarDisciplina} />
-            </View>
-          </View>
-        )}
-          </>
-        )}
+        {telaLogin ? <TelaLogin aoVoltar={() => setPediuLogin(false)} /> : conteudo()}
       </ScrollView>
-      <Aviso />
+
+      {!telaLogin && (
+        <BarraInferior
+          temAnterior={q.temAnterior}
+          temProxima={q.temProxima}
+          rotuloProxima={rotuloProxima}
+          podeBuscar={temQuestoes}
+          aoAnterior={q.anterior}
+          aoProxima={q.proxima}
+          aoBuscar={() => abrirJanela("busca")}
+        />
+      )}
+
+      <Janela
+        titulo={TITULOS[janela] ?? ""}
+        aberta={janela !== null}
+        alta={janela === "busca" || (janela === "questao" && q.questoes.length > MUITAS_QUESTOES)}
+        aoFechar={fecharJanela}
+      >
+        {janela === "concurso" && (
+          <ListaRolavel>
+            {(refAtual) => (
+              <EscolhaConcurso concursos={q.concursos} idAtual={q.concurso?.id} aoEscolher={aoEscolher(escolherConcurso)} refAtual={refAtual} />
+            )}
+          </ListaRolavel>
+        )}
+        {janela === "disciplina" && (
+          <ListaRolavel>
+            {(refAtual) => (
+              <EscolhaDisciplina
+                {...escolhaDisciplina}
+                atual={sessao ? sessao.idTopico : undefined}
+                aoEscolher={aoEscolher(q.iniciar)}
+                aoImprimir={aoEscolher(q.abrirImpressao)}
+                refAtual={refAtual}
+              />
+            )}
+          </ListaRolavel>
+        )}
+        {janela === "questao" && sessao && (
+          <ListaQuestoes
+            sessao={sessao}
+            resumo={q.resumo}
+            aoEscolher={aoEscolher(q.irParaQuestao)}
+            aoVerResultado={aoEscolher(q.verResultado)}
+            aoRecomecar={aoEscolher(q.recomecar)}
+          />
+        )}
+        {janela === "busca" && (
+          <BuscaQuestoes questoes={q.todasQuestoes} topicosPorId={q.topicosPorId} aoEscolher={aoEscolher(q.abrirQuestao)} />
+        )}
+        {janela === "conta" && (
+          <PainelConta
+            usuario={q.usuario}
+            sincronizacao={q.sincronizacao}
+            concurso={q.concurso}
+            respondidas={q.totalRespondidas}
+            total={q.todasQuestoes.length}
+            aoEntrar={aoEscolher(() => setPediuLogin(true))}
+            aoSair={aoEscolher(sair)}
+            aoSincronizar={sincronizarAgora}
+            aoApagarHistorico={q.apagarHistorico}
+          />
+        )}
+      </Janela>
+
+      <Aviso sobreBarra={!telaLogin} />
     </View>
   );
+
+  /** O meio da tela, conforme a etapa do questionário. */
+  function conteudo() {
+    switch (etapa) {
+      case "carregando":
+        return (
+          <View style={[e.aviso, e.carregando]}>
+            <ActivityIndicator color={cores.destaque} />
+            <Text style={e.texto}>Carregando questões…</Text>
+          </View>
+        );
+
+      case "erro":
+        return (
+          <View style={[e.aviso, e.avisoErro]}>
+            <Text style={e.texto}>Não foi possível carregar as questões.</Text>
+            <Text style={e.detalhe}>{q.mensagemErro}</Text>
+            <BotaoPilula titulo="Tentar de novo" aoTocar={carregar} style={{ alignSelf: "flex-start" }} />
+          </View>
+        );
+
+      case "escolhendo-concurso":
+        return (
+          <>
+            <Text style={e.subtitulo}>Qual concurso você quer estudar?</Text>
+            <EscolhaConcurso concursos={q.concursos} aoEscolher={escolherConcurso} />
+          </>
+        );
+
+      case "escolhendo":
+        return (
+          <>
+            <Text style={e.detalhe}>{q.concurso.nome}</Text>
+            <Text style={e.subtitulo}>O que você quer estudar?</Text>
+            <EscolhaDisciplina {...escolhaDisciplina} aoEscolher={q.iniciar} aoImprimir={q.abrirImpressao} />
+          </>
+        );
+
+      case "imprimindo":
+        return (
+          <CadernoImpressao
+            concurso={q.concurso}
+            caderno={q.caderno}
+            topicos={q.topicos}
+            rotulo={q.rotuloDe(q.caderno.idTopico)}
+            maximo={MAXIMO_NO_CADERNO}
+            aoSortear={q.sortearCaderno}
+            aoVoltar={fecharImpressao}
+          />
+        );
+
+      case "vazio":
+        return (
+          <View style={e.aviso}>
+            <Text style={e.texto}>Nenhuma questão cadastrada para {q.rotuloFiltro}.</Text>
+            <BotaoPilula titulo="Escolher outra disciplina" aoTocar={() => abrirJanela("disciplina")} />
+          </View>
+        );
+
+      default:
+        return sessao.encerrada ? resultado() : questao();
+    }
+  }
+
+  function questao() {
+    return (
+      <>
+        <View style={e.linhaSessao}>
+          <Text style={e.detalhe}>
+            {q.respondidasAntes > 0 ? `${q.respondidasAntes} de ${q.questoes.length} já respondidas antes` : ""}
+          </Text>
+          <PlacarSessao {...q.resumo} />
+        </View>
+
+        <QuestaoItem
+          key={q.questaoAtual.id}
+          questao={q.questaoAtual}
+          topico={q.topicoAtual}
+          historico={q.historicoQuestaoAtual}
+          respostaDada={q.respostaAtual?.opcao ?? null}
+          bloqueada={!!q.respostaAtual}
+          aoResponder={responder}
+        />
+
+        {q.respostaAtual && (
+          <CriticaQuestao
+            acertou={q.respostaAtual.acertou}
+            gabarito={q.questaoAtual.gabarito}
+            multiplaEscolha={(q.questaoAtual.alternativas?.length ?? 0) > 0}
+            comentario={q.questaoAtual.comentario}
+            ehUltimaQuestao={q.ehUltimaQuestao}
+            aoAvancar={q.proxima}
+            onLayout={mostrarCritica}
+          />
+        )}
+      </>
+    );
+  }
+
+  function resultado() {
+    const faltam = q.resumo.emBranco > 0;
+    return (
+      <View style={e.aviso}>
+        <View>
+          <Text style={[e.subtitulo, { marginBottom: 4 }]}>Resultado da sessão</Text>
+          <Text style={e.detalhe}>{q.rotuloFiltro}</Text>
+        </View>
+        <PlacarSessao {...q.resumo} grande />
+        {faltam && <Text style={e.detalhe}>As questões puladas aparecem primeiro na próxima sessão desta disciplina.</Text>}
+        <View style={[e.acoes, { marginTop: 4 }]}>
+          {faltam && <BotaoPilula titulo="Responder as que faltam" aoTocar={q.responderEmBranco} />}
+          <BotaoPilula tipo={faltam ? "secundario" : "principal"} titulo="Começar outra sessão" aoTocar={q.recomecar} />
+          <BotaoPilula tipo="secundario" titulo="Trocar disciplina" aoTocar={() => abrirJanela("disciplina")} />
+        </View>
+      </View>
+    );
+  }
 }

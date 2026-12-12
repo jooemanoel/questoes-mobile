@@ -1,7 +1,7 @@
-// Lista os concursos da API para escolher qual estudar.
+// Lista os concursos da API para escolher qual estudar: na tela inicial e na janela "Concurso".
 // Só exibe as opções e avisa (aoEscolher) o id do concurso.
-import { Pressable, Text, View } from "react-native";
-import { useEstilos } from "../estilos";
+import { View } from "react-native";
+import Opcao from "./Opcao";
 
 const FORMATOS = { "certo-errado": "Certo ou Errado", "multipla-escolha": "Múltipla escolha" };
 
@@ -17,31 +17,12 @@ function detalhes(c) {
     .join(" · ");
 }
 
-export default function EscolhaConcurso({ concursos, idAtual, aoEscolher }) {
-  const { e } = useEstilos();
-
+export default function EscolhaConcurso({ concursos, idAtual, aoEscolher, refAtual }) {
   return (
-    <View>
-      <Text style={e.subtitulo}>Qual concurso você quer estudar?</Text>
-
-      {concursos.map((c) => {
-        const atual = c.id === idAtual;
-        return (
-          <Pressable
-            key={c.id}
-            onPress={() => aoEscolher(c.id)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: atual }}
-            style={({ pressed }) => [e.opcaoEstudo, (atual || pressed) && e.opcaoEstudoTodas]}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={[e.opcaoEstudoTexto, e.negrito]}>{c.nome}</Text>
-              <Text style={e.detalhe}>{detalhes(c)}</Text>
-            </View>
-            {atual && <Text style={e.contagem}>atual</Text>}
-          </Pressable>
-        );
-      })}
+    <View style={{ gap: 6 }}>
+      {concursos.map((c) => (
+        <Opcao key={c.id} titulo={c.nome} forte detalhes={[detalhes(c)]} atual={c.id === idAtual} aoTocar={() => aoEscolher(c.id)} refAtual={refAtual} />
+      ))}
     </View>
   );
 }

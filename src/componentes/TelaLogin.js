@@ -1,31 +1,15 @@
 // Entrar ou criar conta, no mesmo padrão do listas e do fatura (é a mesma conta).
 // A senha vai para a contas-api por HTTPS e só ela confere o hash; o aparelho recebe o token.
 import { useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { avisar, avisarErro } from "../estado/aviso";
 import { iniciarSessao } from "../estado/sessao";
 import { useEstilos } from "../estilos";
 import { cadastrar, entrar } from "../servicos/api";
 import BotaoIcone from "./BotaoIcone";
+import BotaoPilula from "./BotaoPilula";
 import Campo from "./Campo";
 import Icone from "./Icone";
-
-function BotaoPilula({ tipo = "principal", titulo, aoTocar, desativado }) {
-  const { e } = useEstilos();
-  const caixa = tipo === "principal" ? e.botaoPilulaPrincipal : tipo === "secundario" ? e.botaoPilulaSecundario : null;
-  const texto = tipo === "principal" ? e.botaoPilulaTextoPrincipal : tipo === "texto" ? e.botaoPilulaTextoLink : null;
-  return (
-    <Pressable
-      onPress={aoTocar}
-      disabled={desativado}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!desativado }}
-      style={({ pressed }) => [e.botaoPilula, caixa, pressed && e.pressionado, desativado && e.desativado]}
-    >
-      <Text style={[e.botaoPilulaTexto, texto]}>{titulo}</Text>
-    </Pressable>
-  );
-}
 
 export default function TelaLogin({ aoVoltar }) {
   const { cores, e } = useEstilos();

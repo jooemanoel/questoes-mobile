@@ -19,6 +19,16 @@ na primeira vez, o Android pede para permitir que o app instale apps (permissão
 precisa ser publicada como release com o `.apk` anexado e a tag `vX.Y.Z` igual ao
 `version` do [app.json](app.json).
 
+## Navegação
+
+A partir da 1.6.0, o app tem as mesmas barras do biblia-simples-mobile e do aulas-mobile:
+
+- **Barra superior:** concurso, disciplina, número da questão e conta. Cada botão abre uma janela.
+- **Barra inferior:** tamanho da letra, tema, busca e os botões de questão anterior e próxima.
+
+Dá para avançar sem responder: a questão fica em branco e aparece primeiro na próxima sessão.
+Ao voltar, a questão já respondida aparece corrigida e não conta de novo.
+
 ## Simulado e caderno para imprimir
 
 - **Simulado da prova:** nos concursos com `distribuicao` no `concurso.json` (hoje, o MS),
@@ -80,15 +90,19 @@ para instalar no seu celular, não para publicar na loja. O plugin
 ## Estrutura
 
 ```
-App.js                            tela única: cabeçalho, etapas e rolagem
+App.js                            tela única: barras, etapas, janelas e botão voltar
 src/estado/useQuestionario.js     estado e regras da sessão (= composable da versão Vue)
+src/estado/preferencias.js        tema e tamanho da letra
 src/servicos/api.js               acesso à API e cópia local das questões
 src/servicos/historico.js         questões já respondidas
 src/servicos/selecao.js           sorteio, simulado e agrupamento (igual ao do questoes-web)
+src/servicos/sessao.js            pular, voltar e contar as respostas (igual ao do questoes-web)
+src/servicos/busca.js             busca nas questões (igual ao do questoes-web)
+src/servicos/titulos.js           nomes curtos para a barra (igual ao do questoes-web)
 src/servicos/caderno.js           HTML do caderno para imprimir
 src/servicos/atualizacao.js       aviso de versão nova (release Latest do GitHub)
 src/servicos/armazenamento.js     gravação no aparelho (expo-sqlite/kv-store)
-src/componentes/                  escolha do concurso e da disciplina, questão, crítica, placar, botão, caderno
+src/componentes/                  barras, janelas (concurso, disciplina, questões, busca, conta), questão, crítica, placar, caderno
 src/estilos.js                    cores e estilos (equivale ao estilo.css)
 ```
 

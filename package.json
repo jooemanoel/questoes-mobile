@@ -1,6 +1,6 @@
 {
   "name": "questoes-mobile",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "main": "index.js",
   "private": true,
   "description": "Questões de concursos (Certo ou Errado e múltipla escolha), em React Native (Expo), para Android",
@@ -16,6 +16,7 @@
     "expo": "~58.0.26",
     "expo-file-system": "~58.0.15",
     "expo-intent-launcher": "~58.0.3",
+    "expo-navigation-bar": "~58.0.4",
     "expo-print": "~58.0.9",
     "expo-splash-screen": "~58.0.14",
     "expo-sqlite": "~58.0.18",

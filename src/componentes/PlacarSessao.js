@@ -1,23 +1,28 @@
-// Componente de exibição: só recebe dados (props) e mostra.
+// Componente de exibição: só recebe dados (props) e mostra. No resultado ("grande"), os números
+// são maiores e aparece também o total em branco.
 import { Text, View } from "react-native";
 import { useEstilos } from "../estilos";
 
-export default function PlacarSessao({ acertos, erros }) {
-  const { cores, e } = useEstilos();
-
+export default function PlacarSessao({ acertos, erros, emBranco, grande }) {
+  const { cores } = useEstilos();
+  const itens = [
+    ["Acertos", acertos, cores.certo],
+    ["Erros", erros, cores.errado],
+    ...(grande ? [["Em branco", emBranco, cores.texto]] : []),
+  ];
   return (
-    <View style={e.placar}>
-      <Item rotulo="Acertos" valor={acertos} cor={cores.certo} e={e} />
-      <Item rotulo="Erros" valor={erros} cor={cores.errado} e={e} />
-    </View>
-  );
-}
-
-function Item({ rotulo, valor, cor, e }) {
-  return (
-    <View style={e.placarItem} accessible accessibilityLabel={`${rotulo}: ${valor}`}>
-      <Text style={e.placarRotulo}>{rotulo}</Text>
-      <Text style={[e.placarValor, cor && { color: cor }]}>{valor}</Text>
+    <View style={{ flexDirection: "row", gap: grande ? 28 : 16 }}>
+      {itens.map(([rotulo, valor, cor]) => (
+        <View
+          key={rotulo}
+          accessible
+          accessibilityLabel={`${rotulo}: ${valor}`}
+          style={grande ? null : { flexDirection: "row", alignItems: "baseline", gap: 6 }}
+        >
+          <Text style={{ color: cores.textoSuave, fontSize: 14 }}>{rotulo}</Text>
+          <Text style={{ color: cor, fontSize: grande ? 29 : 15, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{valor}</Text>
+        </View>
+      ))}
     </View>
   );
 }

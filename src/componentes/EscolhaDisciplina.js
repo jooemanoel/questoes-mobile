@@ -1,49 +1,42 @@
-// Tela inicial do concurso: lista os itens do edital e suas disciplinas para escolher o que estudar.
-// Só exibe as opções. Conforme o modo, avisa aoEscolher (responder na tela) ou aoImprimir
-// (montar o caderno) com o id do tópico (null = todas, "simulado" = simulado da prova).
-import { Alert, Pressable, Text, View } from "react-native";
+// Itens do edital e suas disciplinas, para escolher o que estudar. Fica na tela inicial do
+// concurso e na janela "Disciplina". Conforme o modo, avisa aoEscolher (responder na tela) ou
+// aoImprimir (montar o caderno) com o id do tópico (null = todas, "simulado" = simulado da prova).
+import { Pressable, Text, View } from "react-native";
 import { useEstilos } from "../estilos";
-import Botao from "./Botao";
+import { tituloCurto, tituloLegivel } from "../servicos/titulos";
+import Opcao from "./Opcao";
 
-/** "CONHECIMENTOS ESPECÍFICOS - CARGO 4: ..." vira "CONHECIMENTOS ESPECÍFICOS". */
-function tituloCurto(titulo) {
-  return titulo.split(" - ")[0];
-}
-
-/** "LÍNGUA PORTUGUESA" vira "Língua Portuguesa" (títulos de edital costumam vir em maiúsculas). */
-function tituloLegivel(titulo) {
-  if (titulo !== titulo.toUpperCase()) return titulo;
-  const minusculas = new Set(["de", "da", "do", "das", "dos", "e", "a", "o", "em", "na", "no"]);
-  return titulo
-    .toLocaleLowerCase("pt-BR")
-    .split(" ")
-    .map((p, i) => {
-      if (i > 0 && minusculas.has(p)) return p;
-      // Palavras de até 3 letras fora da lista acima costumam ser siglas: "SUS", "TI".
-      if (p.length <= 3) return p.toLocaleUpperCase("pt-BR");
-      return p.charAt(0).toLocaleUpperCase("pt-BR") + p.slice(1);
-    })
-    .join(" ");
-}
+const MODOS = [
+  ["responder", "Responder na tela"],
+  ["imprimir", "Imprimir caderno"],
+];
 
 export default function EscolhaDisciplina({
-  podeTrocarConcurso,
-  grupos,
+  grupos, // [{ id, titulo, total, respondidas, disciplinas: [{ id, titulo, total, respondidas, naProva }] }]
   totalGeral,
   totalRespondidas,
   totalSimulado = 0, // questões do simulado da prova (0 = sem distribuição cadastrada)
+  atual, // filtro da sessão na tela (undefined = nenhuma sessão; null = todas as disciplinas)
+  emAndamento = {}, // sessões pela metade: { idTopico: "questão 12 de 57" } ("" = todas)
   modo = "responder", // "responder" ou "imprimir"
   aoMudarModo,
   aoEscolher,
   aoImprimir,
-  aoApagarHistorico,
-  aoTrocarConcurso,
+  refAtual,
 }) {
   const { e } = useEstilos();
   const imprimindo = modo === "imprimir";
 
-  /** Responde na tela ou abre o caderno, conforme o modo escolhido. */
-  const escolher = (idTopico) => (imprimindo ? aoImprimir : aoEscolher)(idTopico);
+  if (totalGeral === 0) return <Text style={e.detalhe}>Este concurso ainda não tem questões cadastradas.</Text>;
+
+  /** Propriedades comuns das linhas. Responde na tela ou abre o caderno, conforme o modo escolhido. */
+  const linha = (id) => ({
+    atual: !imprimindo && atual === id,
+    aoTocar: () => (imprimindo ? aoImprimir : aoEscolher)(id),
+    refAtual,
+  });
+  const andamento = (id) => !imprimindo && emAndamento[id ?? ""] && `em andamento: ${emAndamento[id ?? ""]}`;
+  const contagem = (respondidas, total) => (imprimindo ? total : `${respondidas}/${total}`);
 
   /** "5 de Língua Portuguesa, 5 de Raciocínio Lógico, ..." */
   const partesDoSimulado = grupos
@@ -52,114 +45,60 @@ export default function EscolhaDisciplina({
     .map((d) => `${d.naProva} de ${tituloLegivel(d.titulo)}`)
     .join(", ");
 
-  function confirmarApagarHistorico() {
-    Alert.alert("Limpar histórico", "Esquecer todas as questões já respondidas deste concurso neste aparelho?", [
-      { text: "Cancelar", style: "cancel" },
-      { text: "Limpar", style: "destructive", onPress: aoApagarHistorico },
-    ]);
-  }
-
   return (
     <View>
-      {/* O nome do concurso fica no cabeçalho (App.js). */}
-      <View style={e.tituloEscolha}>
-        <Text style={[e.subtitulo, { marginBottom: 0 }]}>O que você quer estudar?</Text>
-        {podeTrocarConcurso && <Botao tipo="link" titulo="Trocar concurso" aoTocar={aoTrocarConcurso} />}
+      <View style={e.modo} accessibilityRole="radiogroup">
+        {MODOS.map(([valor, rotulo], i) => (
+          <Pressable
+            key={valor}
+            onPress={() => aoMudarModo(valor)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: modo === valor }}
+            style={[e.modoOpcao, i > 0 && e.modoOpcaoSeguinte, modo === valor && e.modoOpcaoAtiva]}
+          >
+            <Text style={[e.modoTexto, modo === valor && e.modoTextoAtivo]}>{rotulo}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {imprimindo ? (
+        <Text style={[e.detalhe, e.nota]}>
+          Escolha o que vai no caderno. O gabarito e os comentários ficam no final, depois de todas as questões.
+        </Text>
+      ) : totalRespondidas > 0 ? (
+        <Text style={[e.detalhe, e.nota]}>
+          Os números mostram quantas questões você já respondeu. As ainda não respondidas aparecem primeiro.
+        </Text>
+      ) : null}
+
+      <View style={{ gap: 6 }}>
+        {totalSimulado > 0 && (
+          <Opcao titulo="Simulado da prova" forte detalhes={[partesDoSimulado, andamento("simulado")]} contagem={totalSimulado} {...linha("simulado")} />
+        )}
+        <Opcao titulo="Todas as disciplinas" forte detalhes={[andamento(null)]} contagem={contagem(totalRespondidas, totalGeral)} {...linha(null)} />
       </View>
 
-      {totalGeral === 0 ? (
-        <View style={e.aviso}>
-          <Text style={e.texto}>Este concurso ainda não tem questões cadastradas.</Text>
-        </View>
-      ) : (
-        <>
-          <View style={e.modo} accessibilityRole="radiogroup">
-            {[
-              ["responder", "Responder na tela"],
-              ["imprimir", "Imprimir caderno"],
-            ].map(([valor, rotulo], i) => (
-              <Pressable
-                key={valor}
-                onPress={() => aoMudarModo(valor)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: modo === valor }}
-                style={[e.modoOpcao, i > 0 && e.modoOpcaoSeguinte, modo === valor && e.modoOpcaoAtiva]}
-              >
-                <Text style={[e.modoTexto, modo === valor && e.modoTextoAtivo]}>{rotulo}</Text>
-              </Pressable>
+      {grupos.map((grupo) => (
+        <View key={grupo.id}>
+          <Text style={e.tituloGrupo} accessibilityRole="header">
+            {grupo.id} {tituloLegivel(tituloCurto(grupo.titulo))}
+          </Text>
+          <View style={{ gap: 6 }}>
+            {/* Com uma disciplina só, "todo o item" seria a mesma lista. */}
+            {grupo.disciplinas.length !== 1 && (
+              <Opcao titulo={`Todo o item ${grupo.id}`} detalhes={[andamento(grupo.id)]} contagem={contagem(grupo.respondidas, grupo.total)} {...linha(grupo.id)} />
+            )}
+            {grupo.disciplinas.map((d) => (
+              <Opcao
+                key={d.id}
+                titulo={tituloLegivel(d.titulo)}
+                detalhes={[d.naProva && `${d.naProva} ${d.naProva === 1 ? "questão" : "questões"} na prova`, andamento(d.id)]}
+                contagem={contagem(d.respondidas, d.total)}
+                {...linha(d.id)}
+              />
             ))}
           </View>
-          {imprimindo && (
-            <Text style={[e.detalhe, { marginBottom: 8 }]}>
-              Escolha o que vai no caderno. O gabarito e os comentários ficam no final, depois de todas as
-              questões.
-            </Text>
-          )}
-
-          {totalRespondidas > 0 && (
-            <View style={e.historico}>
-              <Text style={e.detalhe}>
-                Você já respondeu {totalRespondidas} de {totalGeral} questões. As ainda não respondidas
-                aparecem primeiro.
-              </Text>
-              <Botao tipo="link" titulo="Limpar histórico" aoTocar={confirmarApagarHistorico} style={{ marginTop: 4 }} />
-            </View>
-          )}
-
-          {totalSimulado > 0 && (
-            <Opcao total={totalSimulado} destaque negrito detalhe={partesDoSimulado} aoTocar={() => escolher("simulado")} e={e}>
-              Simulado da prova
-            </Opcao>
-          )}
-
-          <Opcao total={totalGeral} destaque negrito aoTocar={() => escolher(null)} e={e}>
-            Todas as disciplinas
-          </Opcao>
-
-          {grupos.map((grupo) => (
-            <View key={grupo.id} style={e.grupo}>
-              <Opcao total={grupo.total} negrito aoTocar={() => escolher(grupo.id)} e={e}>
-                {grupo.id} {tituloCurto(grupo.titulo)}
-              </Opcao>
-
-              <View style={e.disciplinas}>
-                {grupo.disciplinas.map((disciplina) => (
-                  <Opcao
-                    key={disciplina.id}
-                    total={disciplina.total}
-                    naProva={disciplina.naProva}
-                    aoTocar={() => escolher(disciplina.id)}
-                    e={e}
-                  >
-                    <Text style={e.negrito}>{disciplina.id}</Text> {disciplina.titulo}
-                  </Opcao>
-                ))}
-              </View>
-            </View>
-          ))}
-        </>
-      )}
+        </View>
+      ))}
     </View>
-  );
-}
-
-function Opcao({ children, total, naProva, detalhe, destaque, negrito, aoTocar, e }) {
-  return (
-    <Pressable
-      onPress={aoTocar}
-      accessibilityRole="button"
-      style={({ pressed }) => [e.opcaoEstudo, destaque && e.opcaoEstudoTodas, pressed && e.opcaoEstudoPressionada]}
-    >
-      <View style={{ flex: 1 }}>
-        <Text style={[e.opcaoEstudoTexto, negrito && e.negrito]}>{children}</Text>
-        {!!detalhe && <Text style={e.naProva}>{detalhe}</Text>}
-        {!!naProva && (
-          <Text style={e.naProva}>
-            {naProva} {naProva === 1 ? "questão" : "questões"} na prova
-          </Text>
-        )}
-      </View>
-      <Text style={e.contagem}>{total}</Text>
-    </Pressable>
   );
 }
